@@ -1,7 +1,7 @@
 // Runs in the background: shows notifications and keeps a copy of the page for when there is no signal.
 // Every path is worked out from the scope, because the page lives in a subfolder on GitHub Pages.
 // Fingerprint of all the app's files together. Run `node tools/version.mjs` after changing any of them.
-const VERSION = '2b619092c148';
+const VERSION = '292fc7c4a04f';
 const CACHE = 'trip-app-' + VERSION;   // one complete set of app files per version
 const LIBS = 'trip-libs';              // map, database library and fonts: these never change
 const SCOPE = self.registration.scope; // e.g. https://example.github.io/Ski-trip-dashboard/

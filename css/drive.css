@@ -76,3 +76,8 @@
 [data-look=piste] .drive-node.next .drive-body { border: 2px solid var(--green); }
 [data-look=piste] .drive-new { border: 2px solid var(--green); }
 .drive-map .leaflet-control-attribution { font-size: 12px; }
+
+.drive-need { flex-basis: 100% !important; min-height: 60px; font-size: 19px; }
+.drive-guide .drive-line { margin-top: 14px; }
+[aria-busy=true] { opacity: .5; }
+[data-look=piste] .drive-pick.top { padding: 16px; border: 2px solid var(--green); border-radius: var(--r); background: var(--paper); }

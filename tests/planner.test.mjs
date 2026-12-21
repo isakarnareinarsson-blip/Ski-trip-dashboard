@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS, ROUTES, plan, nextChargers } from '../js/planner.js';
+import { CARS, ROUTES, plan, nextChargers, bestChargers } from '../js/planner.js';
 
 // Most tests check the free search for the best leaving time; the group's own start has its own tests at the end.
 const START = ROUTES.out.startAt;
@@ -459,7 +459,7 @@ test('steps down from 20% with a warning when a car is already low', () => {
   const r = ROUTES.out, first = plan('out', { cars: [{ id: 'xc40', range: 230, soc: 100 }] }).stops[0].station;
   const p = plan('out', { cars: [{ id: 'xc40', range: 230, soc: 17 }], blocked: [first.id], fromKm: first.km, at: new Date('2026-12-26T05:50:00+01:00') });
   assert.ok(r && p.ok, p.reason);
-  assert.match(p.warnings[0], /only 1[05]% left/);
+  assert.match(p.warnings[0], /only 1\d% left/);
 });
 
 test('the 05:00 start: no stop that costs the ferry, and an earlier start when 05:00 cannot work', () => {
@@ -476,4 +476,45 @@ test('the 05:00 start: no stop that costs the ferry, and an earlier start when 0
     // Blocking a charger in Norway must still leave a plan that makes the ferry.
     for (const s of p.stops) assert.ok(plan('out', { cars: two(), blocked: [s.station.id] }).spareMin >= 0, s.station.name);
   } finally { delete ROUTES.out.startAt; }
+});
+
+/* ---------- "We need to charge" ---------- */
+const pair = (a, b) => [{ id: 'xc40', soc: a }, { id: 'id4', soc: b }];
+
+test('we need to charge: sensible first choice at known places', () => {
+  const ashore = bestChargers('out', { cars: pair(19, 28), km: 186.1, at: '2026-12-26T12:05:00+01:00' });
+  assert.equal(ashore[0].station.id, ROUTES.out.stations.find((s) => s.name === 'Ionity Ringdalskogen').id);
+  const hamar = bestChargers('out', { cars: pair(22, 30), km: 400, at: '2026-12-26T16:30:00+01:00' });
+  assert.equal(hamar[0].station.clever, true);
+});
+test('we need to charge: waits for Norway when charging now would cost the ferry', () => {
+  const l = bestChargers('out', { cars: pair(45, 52), km: 115, at: '2026-12-26T06:10:00+01:00' });
+  assert.ok(l[0].afterFerry, l[0].station.name);
+  assert.ok(l[0].spareMin >= 0);
+});
+test('we need to charge: blocked chargers never come up, levels add up, and it stays fast', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const id of ['out', 'home']) for (let i = 0; i < 60; i++) {
+    const r = ROUTES[id], km = rnd() * r.km, a = 1 + rnd() * 99, b = 1 + rnd() * 99;
+    const o = { cars: pair(a, b), km, at: +new Date(r.ferry.queueBy) - 6e4 * 120 + rnd() * 36e6 };
+    const t0 = performance.now(), l = bestChargers(id, o), ctx = JSON.stringify({ id, ...o });
+    assert.ok(performance.now() - t0 < 1500, 'slow ' + ctx);
+    for (const x of l) {
+      const past = km > r.ferry.km;
+      if (past) assert.ok(x.station.km >= r.ferry.km, ctx);
+      assert.ok(x.distanceKm >= -25.1, ctx);
+      for (const [c, soc] of [['xc40', a], ['id4', b]]) {
+        const v = x.cars[c];
+        assert.ok(v.from <= soc + 0.01 && v.from >= 2.9 && v.to >= v.from - 0.11 && v.to <= 100, `${c} ${JSON.stringify(v)} ${ctx}`);
+      }
+      assert.ok(+x.at >= o.at - 1, ctx);
+    }
+    if (l[0]) assert.ok(!bestChargers(id, { ...o, blocked: [l[0].station.id] }).some((x) => x.station.id === l[0].station.id), ctx);
+  }
+});
+test('we need to charge: nothing to suggest when full, empty or given rubbish', () => {
+  assert.deepEqual(bestChargers('nope', { cars: pair(50, 50) }), []);
+  assert.deepEqual(bestChargers('out', { cars: [] }), []);
+  assert.deepEqual(bestChargers('out', { cars: pair(NaN, 50), km: 10 }), []);
+  assert.ok(!bestChargers('out', { cars: pair(100, 100), km: 0, at: '2026-12-26T05:00:00+01:00' }).some((x) => x.cars.xc40.from >= 80));
 });

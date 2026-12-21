@@ -422,7 +422,8 @@ function stepDown(routeId, options) {
     const p = planWith(routeId, { ...options, minFirst, minArrive });
     if (!p.ok) { failure ??= p; continue; }
     const r = { ...p, minFirst, minArrive };
-    if (minFirst < 20) r.warnings = [`This plan is tight: a car may reach a charger with only ${minFirst}% left. Drive gently and keep the heating low.`, ...p.warnings];
+    const low = Math.floor(Math.min(...p.stops.flatMap((s) => Object.values(s.cars).map((c) => c.from)), 20));
+    if (minFirst < 20) r.warnings = [`This plan is tight: a car may reach a charger with only ${low}% left. Drive gently and keep the heating low.`, ...p.warnings];
     if (good(r)) return r;
     if (!best || r.spareMin > best.spareMin) best = r; // too late for the boat: lose as little time as possible
   }
@@ -490,7 +491,7 @@ function planWith(routeId, options) {
         warnings.push('Times after the ferry are a guess, because you would need a later boat.');
       }
     } else if (spareMin < FERRY_MARGIN) {
-      warnings.push(`Only ${mins(spareMin)} to spare at the ferry. Do not add any stops.`);
+      warnings.push(`${spareMin < 1 ? 'No time' : 'Only ' + mins(spareMin)} to spare at the ferry. Do not add any stops.`);
     } else if (spareMin > 12 * 60) {
       warnings.push(`This start is ${span(spareMin)} before the ferry check-in. Check the date.`);
     }
@@ -568,4 +569,69 @@ export function nextChargers(routeId, { km = 0, carId, range, soc, blocked = [] 
       return { station, distanceKm: r1(station.km - here), arriveSoc: Math.max(0, down1(left)), safe: left >= SAFE_SOC - EPS };
     })
     .sort((a, b) => Math.abs(a.distanceKm) - Math.abs(b.distanceKm));
+}
+
+/**
+ * "We need to charge": ranks the chargers the cars can reach from here, best first.
+ * For each one it plans the rest of the trip, so the order follows when they would arrive, with a push towards
+ * Clever, enough plugs, a safe battery level and catching the ferry. Never knows if a plug is free right now.
+ * Returns [{ station, distanceKm, afterFerry, cars: { id: { from, to } }, at, minutes, arriveAt, spareMin, safe }].
+ */
+export function bestChargers(routeId, { cars: input = [], km = 0, at = null, blocked = [], preferClever = true, limit = 6 } = {}) {
+  const route = ROUTES[routeId];
+  if (!route || !input.length) return [];
+  const { energyAt, minAt } = prepare(route);
+  const cars = input.map((c) => ({ id: c.id, soc: Number(c.soc), range: c.range > 0 ? Number(c.range) : CARS[c.id]?.range }));
+  if (cars.some((c) => !CARS[c.id] || !(c.soc >= 0) || !(c.range > 0))) return [];
+  const here = clamp(Number(km) || 0, 0, route.km), now = +new Date(at ?? Date.now()), off = new Set(blocked);
+  const ferry = route.ferry, past = !!ferry && here > ferry.km;
+
+  const near = route.stations
+    .filter((s) => !off.has(s.id) && (!past || afterFerry(route, s)) && s.km >= here - BEHIND_KM)
+    .map((station) => {
+      const after = afterFerry(route, station) && !past;
+      const left = cars.map((c) => c.soc - Math.abs(energyAt(station.km) - energyAt(here)) / c.range * 100);
+      const low = Math.min(...left), dist = station.km - here;
+      // Turning round on a motorway costs the way back, the same way again, and finding an exit.
+      const drive = dist < -AT_CHARGER_KM ? 2 * (minAt(here) - minAt(station.km)) + 10 : 0;
+      const there = after
+        ? Math.max(now + (minAt(ferry.km) - minAt(here)) * MIN, +new Date(ferry.arrives) + OFF_FERRY * MIN) + (minAt(station.km) - minAt(ferry.km)) * MIN
+        : now + Math.abs(minAt(station.km) - minAt(here)) * MIN;
+      const plugs = typeof station.plugs === 'number' ? station.plugs : null;
+      const risk = (preferClever && station.clever !== true ? CLEVER_WORTH : 0)
+        + (plugs == null ? 8 : plugs < 5 ? 10 : plugs < 7 ? 5 : 0) + (low < 10 ? 60 : low < 15 ? 15 : 0) + drive + Math.abs(dist) * 0.1;
+      const kw = station.kw > 0 ? station.kw : UNKNOWN_KW;
+      const chargers = cars.map((c) => charger(CARS[c.id], kw, isCold(route, station) ? COLD_SPEED : 1));
+      const extra = STOP_OVERHEAD + (station.detourMin ?? UNKNOWN_DETOUR);
+      const quick = Math.max(...chargers.map((ch, i) => ch.time(Math.min(100, Math.max(0, left[i]) + 40)) - ch.time(Math.max(0, left[i]))));
+      return { station, after, left, low, dist, there, risk, chargers, extra, rough: risk + quick + extra };
+    })
+    .filter((o) => o.low >= 3 && o.low < 80)
+    .sort((a, b) => a.rough - b.rough);
+  // Before the boat, always weigh up waiting until Norway too: it may be what saves the ferry.
+  const wait = near.find((o) => o.after), short = near.slice(0, limit);
+  if (wait && !short.includes(wait)) short[short.length - 1] = wait;
+
+  return short.map((o) => {
+    const id = o.station.id, start = { cars: cars.map((c, i) => ({ ...c, soc: o.left[i] })), fromKm: o.station.km, at: o.there, blocked, preferClever };
+    // Right at the harbour the km is the same on both sides, so step just past the ferry.
+    if (o.after && o.station.km <= ferry.km) start.fromKm = ferry.km + 0.05;
+    let p = plan(routeId, start), to, minutes;
+    if (p.ok && p.stops[0]?.station.id === id) {
+      to = cars.map((c) => p.stops[0].cars[c.id].to); minutes = p.stops[0].minutes;
+    } else {
+      // The planner would drive on, but they asked to charge: fill the emptier car to 80%.
+      const time = Math.max(...o.chargers.map((ch, i) => Math.max(0, ch.time(Math.max(80, o.left[i])) - ch.time(o.left[i]))));
+      to = o.chargers.map((ch, i) => Math.min(100, ch.soc(ch.time(o.left[i]) + time))); minutes = time + o.extra;
+      p = plan(routeId, { ...start, cars: cars.map((c, i) => ({ ...c, soc: to[i] })), at: o.there + minutes * MIN, blocked: [...blocked, id] });
+    }
+    // For a charger across the water: the time in hand if they drive straight to the boat.
+    const spareMin = o.after ? Math.floor((+new Date(ferry.queueBy) - now) / MIN - (minAt(ferry.km) - minAt(here)) + EPS) : p.ok ? p.spareMin : null, late = spareMin != null && spareMin < 0;
+    return {
+      station: o.station, distanceKm: r1(o.dist), afterFerry: o.after, at: new Date(o.there), minutes: Math.round(minutes),
+      cars: Object.fromEntries(cars.map((c, i) => [c.id, { from: down1(o.left[i]), to: down1(to[i]) }])),
+      arriveAt: p.ok ? p.arriveAt : null, spareMin, safe: o.low >= SAFE_SOC - EPS,
+      score: (p.ok ? +p.arriveAt / MIN : now / MIN + 5000) + o.risk + (late ? 1000 - spareMin : 0),
+    };
+  }).sort((a, b) => a.score - b.score).map(({ score, ...o }) => o);
 }

@@ -1,5 +1,5 @@
 // Drive: when to leave, where to charge, and a new plan when a charger is blocked.
-import { CARS, ROUTES, plan, nextChargers } from '../planner.js';
+import { CARS, ROUTES, plan, nextChargers, bestChargers } from '../planner.js';
 
 let core, el, icon, ui, wx = null, model = null, dir, picked = false, planSig = '', noteSig = '', wxKey = '', wxAt = 0, wxAlerts = [];
 const MIN = 6e4, HOUR = 36e5;
@@ -152,7 +152,7 @@ const warn = (...kids) => el('div', { class: 'notice warn' }, icon('triangle-ale
 const priceText = (s) => (s.price == null ? 'Price unknown' : `${[].concat(s.price).map((n) => n.toFixed(2)).join(' to ')} ${s.currency || ''} per kWh`);
 const cleverMark = (s) => s.clever === true && el('span', { class: 'drive-clever' }, icon('check', 16), 'Works with Clever');
 const facts = (s) => [s.operator, s.kw && s.kw + ' kW', s.plugs && (typeof s.plugs === 'number' ? s.plugs + ' plugs' : Array.isArray(s.plugs) ? s.plugs.join(', ') : s.plugs)].filter(Boolean).join(' · ');
-const tightText = (p) => (p.spareMin != null && p.spareMin < 15 ? p.warnings[0] : null);
+const tightText = (p) => (p.spareMin != null && p.spareMin < 15 ? p.warnings.find((w) => /ferry/.test(w)) || p.warnings[0] : null);
 function ferryLine(p, from) {
   if (pastFerry(from) || p.spareMin == null) return null;
   if (tightText(p)) return warn(el('b', {}, tightText(p)));
@@ -182,16 +182,21 @@ function nodes(m) {
   list.push({ type: 'end', km: r.km, a: p.arriveAt, b: p.arriveAt });
   return list;
 }
-function sign(m, list, next) {
+function sign(m, all, upcoming) {
   const { plan: p, on, trip } = m, r = route();
   const moving = on || (m.travel && Date.now() > p.leaveAt);
+  // Only a charger they chose themselves is shown as a stop. The rest is a guess and lives in the rough guide.
+  const list = all.filter((x) => x.type !== 'charge' || x.stop.station.id === trip?.via);
+  const next = list.find((x) => all.indexOf(x) >= all.indexOf(upcoming));
   const busy = moving && next && next.type !== 'end' && !trip?.practice && next.a < Date.now(); // the plan says we are there now
   const head = busy
     ? [el('p', {}, next.type === 'charge' ? 'Charge until' : 'On the ferry until'), el('p', { class: 'drive-big num' }, T(next.type === 'charge' ? next.b : r.ferry.arrives)), el('p', {}, next.type === 'charge' ? next.stop.station.name : r.ferry.name)]
     : moving && next
-    ? [el('p', {}, next.type === 'charge' ? 'Next charge' : next.type === 'ferry' ? 'Next: ferry queue' : 'Next: ' + r.to), el('p', { class: 'drive-big num' }, T(next.a)), el('p', {}, next.type === 'charge' ? next.stop.station.name : next.type === 'ferry' ? r.ferry.name : 'Arrival')]
+    ? [el('p', {}, next.type === 'charge' ? 'Charging at' : next.type === 'ferry' ? 'Next: ferry queue' : 'Next: ' + r.to), el('p', { class: 'drive-big num' }, T(next.a)), el('p', {}, next.type === 'charge' ? next.stop.station.name : next.type === 'ferry' ? r.ferry.name : 'Arrival')]
     : [el('p', {}, 'Leave ' + r.from), el('p', { class: 'drive-big num' }, T(p.leaveAt)), el('p', {}, core.fmt.day(p.leaveAt))];
   const rows = list.filter((x) => !(moving && x === next) && !(moving && x.b < Date.now() && !trip?.practice)).map((x) => el('li', {}, icon({ charge: 'zap', ferry: 'ship', end: 'flag' }[x.type]), el('span', { class: 'grow' }, x.type === 'charge' ? x.stop.station.name : x.type === 'ferry' ? `Ferry queue, by ${T(r.ferry.queueBy)}` : r.to), el('span', { class: 'num' }, T(x.a))));
+  const left = all.filter((x) => x.type === 'charge' && !list.includes(x) && (!moving || trip?.practice || +x.b > Date.now()));
+  if (left.length) rows.push(el('li', {}, icon('zap'), el('span', { class: 'grow' }, `Charging, about ${left.length} ${left.length > 1 ? 'stops' : 'stop'}`), el('span', { class: 'num' }, core.fmt.mins(left.reduce((n, x) => n + x.stop.minutes, 0)))));
   return el('div', { class: 'drive-sign' }, el('div', { class: 'drive-lead' }, head), el('ul', {}, rows));
 }
 function timeline(m, list, next) {
@@ -236,7 +241,9 @@ function render(force) {
     planSig = sig;
     ui.way.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dir === dir)));
     ui.cars.replaceChildren(icon('car'), el('span', { class: 'grow' }, el('b', {}, choice() === 'both' ? 'Both cars' : carName(choice())), ' ', el('span', { class: 'muted num' }, `start at ${both(m.start.map((c) => c.soc + '%'))}, range ${both(m.start.map((c) => c.range))} km`)), icon('pencil', 18));
-    const acts = el('div', { class: 'drive-acts' }, el('button', { class: 'btn ' + (m.travel ? '' : 'quiet'), onclick: whereSheet }, icon('locate-fixed'), m.on ? 'Update where I am' : "I'm on the way"),
+    const chosen = p.ok && m.on && list.slice(list.indexOf(next)).find((x) => x.type === 'charge' && x.stop.station.id === m.trip.via)?.stop.station;
+    const acts = el('div', { class: 'drive-acts' }, el('button', { class: 'btn wide drive-need', onclick: chargeSheet }, icon('zap'), 'We need to charge'),
+      chosen && [navBtn(chosen.lat, chosen.lng, 'Navigate', 'quiet'), el('button', { class: 'btn drive-block', onclick: () => blockSheet(chosen) }, icon('ban'), "Can't charge here")],
       m.trip && el('button', { class: 'btn quiet', onclick: () => { setTrip(null); render(); scrollTo(0, 0); core.toast('Back to the original plan'); } }, 'Original plan'));
     const state = m.on
       ? el('p', { class: 'small muted' }, m.trip.practice ? `Practice run from ${m.trip.place}. Today is not the driving day, so it uses planned times.` : `New plan from ${m.trip.place} at ${T(m.trip.at)}.` + (now - m.trip.saved > 30 * MIN ? ' That is a while ago, so update it.' : ''))
@@ -244,14 +251,23 @@ function render(force) {
     if (p.ok) {
       const others = p.warnings.filter((w) => w !== tightText(p) && !p.stops.some((s) => w.includes(s.station.name)));
       ui.top.replaceChildren(...[sign(m, list, next), live && now > new Date(route().ferry.departs) ? null : ferryLine(p, m.from), state, acts, ...others.map((w) => warn(w))].filter(Boolean));
-      ui.plan.replaceChildren(el('h2', {}, 'The plan'), el('p', { class: 'small muted' }, `${p.stops.length ? `${p.stops.length} charging ${p.stops.length > 1 ? 'stops' : 'stop'}, ${core.fmt.mins(p.chargeMin)} in all` : 'No charging needed'}. ${core.fmt.mins(p.driveMin)} of driving. All times and battery levels are estimates.`), timeline(m, list, next));
+const was = ui.plan.querySelector('.drive-guide')?.open;
+      ui.plan.replaceChildren(el('h2', {}, 'Charging'), el('p', {}, 'You choose where to charge on the way. Tap "We need to charge" and the app finds the best place from where you are.'),
+        el('details', { class: 'drive-more drive-guide', open: !!was }, el('summary', {}, 'Rough guide with example stops'), el('p', { class: 'small muted' }, `${p.stops.length ? `${p.stops.length} charging ${p.stops.length > 1 ? 'stops' : 'stop'}, ${core.fmt.mins(p.chargeMin)} in all` : 'No charging needed'}. ${core.fmt.mins(p.driveMin)} of driving. This is only used to work out when to leave. All times and battery levels are estimates.`), timeline(m, list, next)), stationList());
     } else {
       ui.top.replaceChildren(...[warn(el('b', {}, 'No plan works right now. '), p.reason || 'No charger is close enough.'), state, acts].filter(Boolean));
-      ui.plan.replaceChildren(el('h2', {}, 'Chargers ahead'), options(m, m.from, m.list, m.blocked, null));
+      ui.plan.replaceChildren(el('h2', {}, 'Chargers ahead'), options(m, m.from, m.list, m.blocked, null), stationList());
     }
     drawStops();
   }
   weather(m);
+}
+/** Every charger we know along this route, in driving order. */
+function stationList() {
+  const r = route(), rep = reports();
+  return el('details', { class: 'drive-more' }, el('summary', {}, `All ${r.stations.length} chargers on the route`), el('ul', { class: 'rows' }, [...r.stations].sort((a, b) => posKm(a) - posKm(b)).map((s) => el('li', {},
+    el('div', { class: 'grow' }, el('b', {}, s.name), el('p', { class: 'small muted num' }, `${Math.round(s.km)} km from ${r.from} · ${facts(s)}`), cleverMark(s), rep[s.id]?.status === 'blocked' && el('p', { class: 'small drive-no' }, 'Reported blocked')),
+    el('a', { class: 'icon-btn', href: nav(s.lat, s.lng), target: '_blank', rel: 'noopener', 'aria-label': `Navigate to ${s.name}` }, icon('navigation'))))));
 }
 function renderNotes(m) {
   const all = Object.values(reports()).filter((r) => r.status === 'blocked' && stationOf(r.station));
@@ -370,23 +386,67 @@ function blockSheet(st) {
   }
 }
 
-/* ---------- "I'm on the way" ---------- */
-function whereSheet() {
-  const m = model, r = route(), f = r.ferry, soc = {};
+/* ---------- "We need to charge" ---------- */
+function chargeSheet() {
+  const m = model, r = route(), f = r.ferry, soc = {}, touched = {};
   const ref = m.plan.ok ? m.plan : m.base.ok ? m.base : null, from = m.plan.ok ? m.from : 0;
   const spots = [{ km: 0, name: r.from }, ...r.stations.map((s) => ({ km: posKm(s), name: s.name })), { km: f.km, name: 'Ferry port, before sailing' }, { km: f.km + 0.1, name: 'On or off the ferry', as: 'the ferry' }].sort((a, b) => a.km - b.km);
   const guess = m.travel && ref ? kmAt(ref, Date.now(), from) : m.from;
   const sailed = m.travel && Date.now() >= new Date(f.departs) && Math.abs(guess - f.km) < 0.05;
-  let spot = spots.filter((s) => s.km <= guess + (sailed ? 0.15 : 0.05)).pop() || spots[0], gps = null;
+  let spot = spots.filter((s) => s.km <= guess + (sailed ? 0.15 : 0.05)).pop() || spots[0], gps = null, timer, avoid = [...m.blocked];
   const place = () => gps || spot;
-  const batt = el('div', { class: 'block' }), out = el('div', { class: 'block' }), msg = el('p', { class: 'small', role: 'status' });
-  const level = () => { m.list.forEach((c) => { soc[c.id] = ref ? Math.max(1, Math.min(100, socAt(ref, c.id, Math.max(from, place().km), c.soc, from))) : c.soc; }); batt.replaceChildren(...m.list.map((c) => battery(c.id, soc[c.id], (v) => { soc[c.id] = v; calc(); }))); };
-  const skip = m.trip?.skip || [], keepVia = () => (m.trip?.via && stationOf(m.trip.via)?.km >= place().km - 1 ? m.trip.via : null);
-  const when = () => clock(m, place().km);
-  function calc() {
-    const p = solve({ cars: m.list.map((c) => ({ ...c, soc: soc[c.id] })), blocked: m.blocked, fromKm: place().km, at: when() }, keepVia(), true), first = p.ok && p.stops[0];
-    out.replaceChildren(...(p.ok ? [ferryLine(p, place().km), el('p', { class: 'num' }, first ? `Next charge: ${first.station.name}, about ${T(first.arriveAt)}.` : 'No more charging needed.'), el('p', { class: 'num' }, `${r.to} about ${T(p.arriveAt)}.`)] : [warn(p.reason || 'No plan works from here.')]).filter(Boolean));
+  const kmNow = () => (m.travel && Date.now() >= new Date(f.departs) && Math.abs(place().km - f.km) < 0.05 ? f.km + 0.1 : place().km);
+  const batt = el('div', { class: 'block' }), out = el('div', { class: 'block', 'aria-live': 'polite' }), msg = el('p', { class: 'small', role: 'status' });
+  const level = () => {
+    m.list.forEach((c) => { if (!touched[c.id]) soc[c.id] = ref ? Math.max(1, Math.min(100, socAt(ref, c.id, Math.max(from, kmNow()), c.soc, from))) : c.soc; });
+    batt.replaceChildren(...m.list.map((c) => battery(c.id, soc[c.id], (v) => { soc[c.id] = v; touched[c.id] = true; calc(); })));
+  };
+  const when = () => clock(m, kmNow());
+  const list = () => m.list.map((c) => ({ ...c, soc: soc[c.id] }));
+  const save = (o) => { setTrip({ km: kmNow(), at: when().toISOString(), soc: { ...soc }, place: place().as || place().name, skip: [...new Set([...(m.trip?.skip || []), ...avoid.filter((x) => !blockedIds().includes(x))])], via: o.station.id, practice: !m.travel }); render(); };
+
+  function calc() { clearTimeout(timer); out.setAttribute('aria-busy', 'true'); timer = setTimeout(show, 200); }
+  function show() {
+    out.removeAttribute('aria-busy');
+    const found = bestChargers(dir, { cars: list(), km: kmNow(), at: when(), blocked: avoid, preferClever: preferClever() });
+    if (!found.length) {
+      const full = Math.min(...Object.values(soc)) >= 80;
+      return out.replaceChildren(...(full ? [el('h2', {}, 'No need to charge yet'), el('p', {}, 'Both batteries are nearly full. Drive on.')]
+        : [warn(el('b', {}, 'No charger is safely within reach. '), 'Slow down to 80 km/h and turn the heating down. These are the nearest ones:'), options(m, kmNow(), list(), avoid, null)]));
+    }
+    const [best, ...rest] = found;
+    out.replaceChildren(el('h2', {}, best.afterFerry ? 'Wait until after the ferry' : 'Go here'), card(best, true), ...(rest.length ? [el('h2', {}, 'Or one of these'), el('ul', { class: 'drive-opts' }, rest.slice(0, 2).map((o) => el('li', { class: 'card' }, card(o, false))))] : []));
   }
+  const away = (o) => (o.afterFerry ? `${Math.max(1, Math.round(o.station.km - f.km))} km after the ferry` : o.distanceKm < -1 ? `Turn back ${Math.round(-o.distanceKm)} km` : o.distanceKm <= 1 ? 'Right here' : `${Math.round(o.distanceKm)} km ahead`);
+  function card(o, top) {
+    const s = o.station, late = o.spareMin != null && o.spareMin < 0;
+    const told = el('p', { class: 'small', role: 'status' });
+    const tell = top && el('button', { class: 'btn quiet', onclick: async () => {
+      tell.disabled = true; told.textContent = 'Sending…';
+      try {
+        const x = await core.push('ping', { ping: { kind: 'custom', place: s.name.slice(0, 80), note: 'We charge here.', lat: s.lat, lng: s.lng } });
+        const n = x?.reached || []; told.textContent = n.length ? `Sent to ${n.join(', ')}.` : 'Saved in the app, but nobody has notifications on. Call them.';
+      } catch { tell.disabled = false; told.textContent = 'Not sent. Call them, or try again with signal.'; }
+    } }, icon('bell-ring'), 'Tell the others');
+    const start = o.afterFerry
+      ? el('button', { class: 'btn' + (top ? ' wide' : ' quiet'), onclick: () => { save(o); close(); scrollTo(0, 0); } }, 'Charge there')
+      : el('a', { class: 'btn' + (top ? ' wide' : ' quiet'), href: nav(s.lat, s.lng), target: '_blank', rel: 'noopener', onclick: () => { save(o); close(); scrollTo(0, 0); } }, icon('navigation'), 'Navigate');
+    return el('div', { class: 'block drive-pick' + (top ? ' top' : '') }, el('div', {}, el('h3', {}, s.name), cleverMark(s), el('p', { class: 'small muted' }, `${away(o)} · ${facts(s)}`)),
+      el('p', { class: 'num' }, `There about ${T(o.at)}. Charge about ${core.fmt.mins(o.minutes)}.`),
+      Object.entries(o.cars).map(([id, c]) => socRow(id, c.from, c.to)),
+      !o.safe && el('p', { class: 'small drive-no' }, 'Cutting it close. Drive slower to save battery.'),
+      late && el('p', { class: 'small drive-no' }, `You would miss the ferry queue by ${core.fmt.mins(-o.spareMin)}.`),
+      top && el('p', { class: 'small' }, priceText(s), s.detourMin ? `. ${s.detourMin} min off the road.` : '.'),
+      start,
+      top && el('div', { class: 'drive-acts' }, el('button', { class: 'btn drive-block', onclick: () => {
+        avoid = [...new Set([...avoid, s.id])];
+        if (!m.travel) { show(); core.toast('Practice run: skipped here, not reported to the others.'); return; }
+        const report = { station: s.id, car: choice(), status: 'blocked', soc: null, at: new Date().toISOString(), unsent: true };
+        keep(report); show(); render();
+        send(report).then((ok) => core.toast(ok ? `${s.name} is marked as blocked for everyone` : 'Marked on this phone only. No connection.', !ok));
+      } }, icon('ban'), 'Full or broken'), tell), top && told);
+  }
+
   const select = el('select', { class: 'input', 'aria-label': 'Last place you passed', onchange: () => { gps = null; msg.textContent = ''; spot = spots[select.value]; level(); calc(); } }, spots.map((s, i) => el('option', { value: String(i) }, `${s.name} (${Math.round(s.km)} km)`)));
   select.value = String(spots.indexOf(spot));
   const find = el('button', { class: 'btn quiet wide', onclick: () => {
@@ -399,14 +459,16 @@ function whereSheet() {
       const near = spots.filter((x) => x.km <= s.km + 0.05).pop();
       gps = { km: s.km, name: near && s.km - near.km > 1 ? `${Math.round(s.km - near.km)} km past ${near.name}` : near?.name || r.from };
       if (near) { spot = near; select.value = String(spots.indexOf(near)); }
-      msg.textContent = `Found you: ${gps.name}.` + (s.off > 3 ? ` You are ${Math.round(s.off)} km off the route, so the distance is rough.` : '') + ' Check the battery below.';
+      msg.textContent = `Found you: ${gps.name}.` + (s.off > 3 ? ` You are ${Math.round(s.off)} km off the route, so the distance is rough.` : '');
       level(); calc();
     }, (e) => { find.disabled = false; msg.textContent = e.code === 1 ? 'Location is turned off for this page. Choose a place instead.' : 'Could not find you. Choose a place instead.'; }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   } }, icon('locate-fixed'), 'Use my position');
-  level(); calc();
-  const close = core.sheet('Where are you?', el('div', { class: 'block drive-sheet' }, find, msg, el('label', { class: 'field' }, 'Last place you passed', select), el('h3', {}, 'Battery now'), batt,
-    !m.travel && el('p', { class: 'small muted' }, 'Today is not the driving day, so this practice run uses the planned times.'), el('div', { class: 'card block' }, out),
-    el('button', { class: 'btn wide', onclick: () => { setTrip({ km: m.travel && Date.now() >= new Date(f.departs) && Math.abs(place().km - f.km) < 0.05 ? f.km + 0.1 : place().km, at: when().toISOString(), soc, place: place().as || place().name, skip, via: keepVia(), practice: !m.travel }); render(); close(); scrollTo(0, 0); } }, 'Update the plan')));
+  level(); show();
+  const close = core.sheet('We need to charge', el('div', { class: 'block drive-sheet' },
+    el('h3', {}, 'Battery now'), batt, el('h3', {}, 'Where are you?'), find, msg, el('label', { class: 'field' }, 'Or the last place you passed', select),
+    !m.travel && el('p', { class: 'small muted' }, 'Today is not the driving day, so this is a practice run with the planned times.'), out,
+    el('p', { class: 'small muted' }, "The app can't see if a plug is free right now. Check the charging app before you turn off the road.")));
+  if (m.travel) find.click();
 }
 
 /* ---------- cars and range ---------- */
@@ -435,7 +497,7 @@ function lock(on) {
 }
 function openMap() {
   if (map || !ui) return;
-  if (!window.L) { ui.map.replaceChildren(el('p', { class: 'empty' }, 'The map needs a connection. The plan above works without it.')); return; }
+  if (!window.L) { ui.map.replaceChildren(el('p', { class: 'empty' }, 'The map needs a connection. The chargers are listed above.')); return; }
   const box = el('div', { class: 'drive-map', role: 'region', 'aria-label': 'Route map' });
   ui.map.replaceChildren(box, ui.mapBtn, el('p', { class: 'small muted drive-key' }, el('span', {}, el('i', { class: 'clever' }), 'Works with Clever'), el('span', {}, el('i'), 'Other charger'), el('span', {}, el('i', { class: 'bad' }), 'Reported blocked')));
   map = window.L.map(box, { scrollWheelZoom: false, dragging: false, touchZoom: false, doubleClickZoom: false, zoomSnap: 0.5 });

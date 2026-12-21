@@ -125,7 +125,7 @@ function steps(way) {
   const departs = +new Date(f?.departs || (out ? T.ferry : T.ferryHome)), arrives = f?.arrives ? +new Date(f.arrives) : out ? T.land : null;
   if (p) {
     if (!live[way]) add(p.leaveAt, out ? 'Leave home' : 'Leave the cabin', 'Both cars together');
-    for (const c of p.stops || []) add(c.arriveAt, 'Charge at ' + c.station.name, core.fmt.mins(c.minutes) + ' stop', c.leaveAt);
+    for (const c of p.stops || []) add(c.arriveAt, 'Charge, for example at ' + c.station.name, core.fmt.mins(c.minutes) + ' stop', c.leaveAt);
   }
   add(f?.queueBy || p?.queueAt || (out ? T.queue : null), 'Be in the ferry queue', out ? 'Hirtshals' : 'Gothenburg', null, false);
   add(departs, 'Ferry sails', arrives ? 'Lands at ' + core.fmt.time(arrives) : '', arrives, false);

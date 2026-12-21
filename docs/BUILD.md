@@ -31,3 +31,6 @@ On localhost, `?mock` uses made-up data from `dev/mock.js` (not in git). Use it 
 **`js/ski.js`** exports `skiBoard(root, core)` returning `{ update(state) }`.
 
 **`js/notify.js`** exports `status()` returning `'on' | 'off' | 'blocked' | 'needs-install' | 'unsupported'`, and `enable(core)` (call it from a tap) and `disable(core)`.
+
+## Charging on the way
+Drive never locks the group to fixed chargers. "We need to charge" (`chargeSheet` in `js/views/drive.js`) calls `bestChargers()` in `js/planner.js`, which ranks what is in reach from the position and battery levels given. The full plan is only a rough guide for the leaving time. `startAt` in `js/data/out.js` is when the group wants to leave.
