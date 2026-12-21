@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARS, ROUTES, plan, nextChargers } from '../js/planner.js';
 
+// Most tests check the free search for the best leaving time; the group's own start has its own tests at the end.
+const START = ROUTES.out.startAt;
+delete ROUTES.out.startAt;
+
 const MIN = 60000;
 const st = (id, km, x = {}) => ({
   id, name: `Charger ${id}`, operator: 'Test', lat: 55 + km / 200, lng: 10, km, detourMin: 3, kw: 150, plugs: 6,
@@ -77,8 +81,10 @@ function harbourSide(route, s) {
 function check(routeId, opt, res) {
   const route = ROUTES[routeId];
   const { cars, blocked = [], fromKm = 0, minArrive = res.minArrive ?? 20, minEnd = 20 } = opt;
-  if (res.ok && opt.minArrive == null && minArrive < 20) assert.match(res.warnings[0], /This plan is tight/);
+  if (res.ok && opt.minArrive == null && res.minFirst < 20) assert.match(res.warnings.join(" "), /This plan is tight/);
   const ctx = `${routeId} ${JSON.stringify(opt)}`;
+  // The lower limit may only be used up to the first charger after the boat.
+  const low = (km, min) => (res.minFirst != null && fromKm <= route.ferry.km && km <= route.ferry.km + 15 ? res.minFirst : min);
   for (const k of ['ok', 'reason', 'leaveAt', 'arriveAt', 'queueAt', 'spareMin', 'chargeMin', 'driveMin', 'stops', 'end', 'atFerry', 'warnings']) {
     assert.ok(k in res, `missing ${k}`);
   }
@@ -95,8 +101,9 @@ function check(routeId, opt, res) {
     drive += m; now += m * MIN;
     for (const c of cars) {
       soc[c.id] -= energy(route, km, to) / c.range * 100;
+      const need = low(to, min);
       // 0.11 because the plan shows levels rounded down to one decimal.
-      assert.ok(soc[c.id] >= min - 0.11, `${c.id} at km ${to} has ${soc[c.id]}, needs ${min}: ${ctx}`);
+      assert.ok(soc[c.id] >= need - 0.11, `${c.id} at km ${to} has ${soc[c.id]}, needs ${need}: ${ctx}`);
     }
     km = to;
   };
@@ -453,4 +460,20 @@ test('steps down from 20% with a warning when a car is already low', () => {
   const p = plan('out', { cars: [{ id: 'xc40', range: 230, soc: 17 }], blocked: [first.id], fromKm: first.km, at: new Date('2026-12-26T05:50:00+01:00') });
   assert.ok(r && p.ok, p.reason);
   assert.match(p.warnings[0], /only 1[05]% left/);
+});
+
+test('the 05:00 start: no stop that costs the ferry, and an earlier start when 05:00 cannot work', () => {
+  ROUTES.out.startAt = START;
+  try {
+    const p = plan('out', { cars: two() });
+    assert.equal(+p.leaveAt, +new Date(START));
+    assert.ok(p.ok && p.spareMin >= 0, `spare ${p.spareMin}`);
+    assert.ok(p.stops.every((s) => s.station.km > ROUTES.out.ferry.km), 'no charging before the ferry');
+    check('out', { cars: two(), at: START }, p);
+    const low = plan('out', { cars: two(70, 70) });
+    assert.ok(low.ok && low.leaveAt < new Date(START) && low.spareMin >= 0);
+    assert.match(low.warnings[0], /05:00 is too late/);
+    // Blocking a charger in Norway must still leave a plan that makes the ferry.
+    for (const s of p.stops) assert.ok(plan('out', { cars: two(), blocked: [s.station.id] }).spareMin >= 0, s.station.name);
+  } finally { delete ROUTES.out.startAt; }
 });

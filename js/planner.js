@@ -17,6 +17,7 @@ export const CARS = {
 export const ROUTES = { out, home };
 
 const STOP_OVERHEAD = 5;      // minutes to park, plug in and pay
+const FIRST_KM = 15;          // chargers this close after the ferry count as the first stop ashore
 const COLD_KM = 40;           // battery still cold this far after a long rest
 const COLD_SPEED = 0.55;
 const FERRY_MARGIN = 15;      // minutes in hand at the ferry queue
@@ -128,17 +129,19 @@ function add(list, x, hurry) {
 }
 
 // Everything the search needs: the points in driving order, and what each car uses between them.
-function setup(route, cars, blocked, fromKm, startAfterFerry, minArrive, minEnd, preferClever) {
+function setup(route, cars, blocked, fromKm, startAfterFerry, minArrive, minEnd, preferClever, minFirst = minArrive) {
   const p = prepare(route);
   const ferryAhead = !!route.ferry && !startAfterFerry;
+  // A lower limit may apply up to the first charger after the boat only; later stops keep the full reserve.
+  const floor = (km) => (ferryAhead && km <= route.ferry.km + FIRST_KM ? minFirst : minArrive);
   const nodes = [{ type: 'start', km: fromKm }];
   const stations = route.stations
     .filter((s) => !blocked.has(s.id) && s.km >= fromKm - AT_CHARGER_KM && s.km <= route.km)
-    .map((s) => ({ type: 'station', km: s.km, st: s, after: afterFerry(route, s), min: minArrive }))
+    .map((s) => ({ type: 'station', km: s.km, st: s, after: afterFerry(route, s), min: floor(s.km) }))
     .filter((s) => ferryAhead || !route.ferry || s.after)
     .sort((a, b) => a.km - b.km);
   nodes.push(...stations.filter((s) => !s.after));
-  if (ferryAhead) nodes.push({ type: 'ferry', km: route.ferry.km, min: minArrive });
+  if (ferryAhead) nodes.push({ type: 'ferry', km: route.ferry.km, min: floor(route.ferry.km) });
   nodes.push(...stations.filter((s) => s.after));
   nodes.push({ type: 'end', km: route.km, min: minEnd });
   for (const n of nodes) {
@@ -393,18 +396,38 @@ const failed = (reason) => ({
 const socs = (cars, list) => Object.fromEntries(cars.map((c, i) => [c.id, down1(list[i])]));
 
 /**
- * Aims to reach every charger with 20% left. When that is impossible, for example when a car already stands
- * at a blocked charger with 17%, it tries 15% and then 10% and says so.
+ * Aims to reach every charger with 20% left. When that is impossible, or would cost the ferry, it tries 15%
+ * and then 10% and says so. Without a start time it uses the group's own (route.startAt); if the ferry cannot
+ * be reached from there, it works out how early they must leave instead.
  */
 export function plan(routeId, options = {}) {
   if (options.minArrive != null) return planWith(routeId, options);
-  const first = planWith(routeId, { ...options, minArrive: 20 });
-  if (first.ok) return { ...first, minArrive: 20 };
-  for (const minArrive of [15, 10]) {
-    const p = planWith(routeId, { ...options, minArrive });
-    if (p.ok) return { ...p, minArrive, warnings: [`This plan is tight: a car may reach a charger with only ${minArrive}% left. Drive gently and keep the heating low.`, ...p.warnings] };
+  const start = ROUTES[routeId]?.startAt;
+  if (start && options.at == null && !options.fromKm) {
+    const p = stepDown(routeId, { ...options, at: start });
+    if (p.ok && p.spareMin >= 0) return p;
+    const early = stepDown(routeId, options);
+    if (!early.ok || early.leaveAt >= new Date(start)) return early;
+    const time = new Date(start).toLocaleTimeString('en-GB', { timeZone: 'Europe/Oslo', hour: '2-digit', minute: '2-digit' });
+    return { ...early, warnings: [`Leaving at ${time} is too late with these batteries and chargers, so this plan leaves earlier.`, ...early.warnings] };
   }
-  return first;
+  return stepDown(routeId, options);
+}
+
+function stepDown(routeId, options) {
+  const good = (p) => p.spareMin == null || p.spareMin >= 0;
+  let best = null, failure = null;
+  // First lower the limit only until the first charger after the boat, then everywhere.
+  for (const [minFirst, minArrive] of [[20, 20], [15, 20], [10, 20], [15, 15], [10, 10]]) {
+    const p = planWith(routeId, { ...options, minFirst, minArrive });
+    if (!p.ok) { failure ??= p; continue; }
+    const r = { ...p, minFirst, minArrive };
+    if (minFirst < 20) r.warnings = [`This plan is tight: a car may reach a charger with only ${minFirst}% left. Drive gently and keep the heating low.`, ...p.warnings];
+    if (good(r)) return r;
+    if (!best || r.spareMin > best.spareMin) best = r; // too late for the boat: lose as little time as possible
+  }
+  if (best) best.warnings = [...best.warnings].sort((x, y) => /miss the ferry/.test(y) - /miss the ferry/.test(x));
+  return best ?? failure;
 }
 
 function planWith(routeId, options) {
@@ -432,7 +455,7 @@ function planWith(routeId, options) {
   // Standing at the harbour after departure means we are on the boat or already across.
   const past = !!ferry && (from > ferry.km || (from === ferry.km && given && +given >= departs));
 
-  const build = (cs, blk, minA) => setup(route, cs, blk, from, past, minA, minEnd, preferClever);
+  const build = (cs, blk, minA) => setup(route, cs, blk, from, past, minA, minEnd, preferClever, minA === minArrive ? options.minFirst : undefined);
   const problem = build(cars, off, minArrive);
   const { nodes } = problem;
   const start = nodes[0], end = nodes.at(-1);
