@@ -4,6 +4,7 @@ import * as shared from './core.js';
 const { local } = shared;
 
 export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+export const isIOSChrome = () => /CriOS/.test(navigator.userAgent);
 export const isInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 

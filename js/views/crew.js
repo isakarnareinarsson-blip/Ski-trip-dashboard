@@ -1,5 +1,5 @@
 // Crew: ping the group to meet, see who is coming, and share where you are for a while.
-import { status, enable, disable, isIOS } from '../notify.js';
+import { status, enable, disable, isIOS, isIOSChrome } from '../notify.js';
 
 const KINDS = {
   lunch: { name: 'Lunch', icon: 'utensils', wait: 30 },
@@ -55,7 +55,7 @@ function position() {
       ({ coords: c }) => ok({ lat: c.latitude, lng: c.longitude, accuracy: Math.round(c.accuracy) }),
       (e) => no(Object.assign(new Error(e.code === 1
         ? 'Location is blocked for this page. ' + (isIOS()
-          ? 'On iPhone, open Settings, Privacy & Security, Location Services, Safari Websites, and choose While Using the App. Then try again.'
+          ? `On iPhone, open Settings, Privacy & Security, Location Services, ${isIOSChrome() ? 'Chrome' : 'Safari Websites'}, and choose While Using the App. Then try again.`
           : 'Tap the icon to the left of the web address, open Permissions and allow Location. Then try again.')
         : e.code === 3 ? 'Finding you took too long. Try again under open sky.' : 'Your phone could not find where you are. Try again outside.'), { denied: e.code === 1 })),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
@@ -392,7 +392,7 @@ const iphoneGuide = () => [
   el('h3', {}, 'Get pings on your iPhone'),
   el('p', {}, 'iPhone only allows notifications from pages on the Home Screen. It takes a minute, and needs iOS 16.4 or newer.'),
   el('ol', { class: 'crew-steps' },
-    step(1, 'Tap Share in Safari', 'It is the square with an arrow. If you don\'t see it, tap the three dots first.', el('span', { class: 'art-share' }, icon('share', 34))),
+    step(1, 'Tap Share', isIOSChrome() ? 'In Chrome it is the square with an arrow, at the right end of the address bar.' : 'It is the square with an arrow. If you don\'t see it, tap the three dots first.', el('span', { class: 'art-share' }, icon('share', 34))),
     step(2, 'Tap Add to Home Screen', 'Scroll down the list to find it, then tap Add.', el('span', { class: 'art-add' }, icon('plus', 26))),
     step(3, 'Open Trysil from the new icon', 'Enter the group code there again, go to Crew and turn on notifications.', el('img', { src: 'icons/icon-180.png', alt: '', width: 56, height: 56 }))),
 ];
