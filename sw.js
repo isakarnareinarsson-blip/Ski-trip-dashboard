@@ -1,6 +1,9 @@
 // Runs in the background: shows notifications and keeps a copy of the page for when there is no signal.
 // Every path is worked out from the scope, because the page lives in a subfolder on GitHub Pages.
-const CACHE = 'trip-v1';               // change this only to throw away everything saved
+// Fingerprint of all the app's files together. Run `node tools/version.mjs` after changing any of them.
+const VERSION = '69fe3c66e899';
+const CACHE = 'trip-app-' + VERSION;   // one complete set of app files per version
+const LIBS = 'trip-libs';              // map, database library and fonts: these never change
 const SCOPE = self.registration.scope; // e.g. https://example.github.io/Ski-trip-dashboard/
 const at = (path) => new URL(path, SCOPE).href;
 
@@ -16,54 +19,53 @@ const PINNED = [
 ];
 const FONTS = 'https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Overpass:wght@400;600;700;900&display=swap';
 
-self.addEventListener('install', (e) => {
-  self.skipWaiting(); // a new version takes over at once instead of waiting for every tab to close
-  e.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    const save = async (url, options) => { const r = await fetch(url, options); if (r.ok) await cache.put(url, r.clone()); return r; };
-    // allSettled: one missing file must not stop the install.
-    await Promise.allSettled([
-      ...SHELL.map((u) => save(u, { cache: 'no-cache' })),
-      ...PINNED.map((u) => save(u, { mode: 'cors', credentials: 'omit' })),
-      save(FONTS, { mode: 'cors', credentials: 'omit' }).then(async (r) => {
-        const files = [...(await r.text()).matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map((m) => m[1]);
-        await Promise.allSettled(files.map((u) => save(u, { mode: 'cors', credentials: 'omit' })));
-      }),
-    ]);
-  })());
-});
+// Downloads the whole new version and checks it before it may be used. If a file is missing, or the server
+// is still handing out some old files, the install fails, the phone keeps the old set and tries again later.
+self.addEventListener('install', (e) => e.waitUntil((async () => {
+  const files = await Promise.all(SHELL.map(async (u) => {
+    const r = await fetch(u, { cache: 'no-cache' });
+    if (!r.ok) throw new Error('missing ' + u);
+    return [u, r.clone(), new Uint8Array(await r.arrayBuffer())];
+  }));
+  const all = new Uint8Array(files.reduce((n, f) => n + f[2].length, 0));
+  let n = 0;
+  for (const f of files) { all.set(f[2], n); n += f[2].length; }
+  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 12);
+  if (hash !== VERSION) throw new Error('files do not belong together');
+  const cache = await caches.open(CACHE);
+  await Promise.all(files.map(([u, r]) => cache.put(u, r)));
+
+  const libs = await caches.open(LIBS);
+  const save = async (url) => {
+    const old = await libs.match(url);
+    if (old) return old;
+    const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    if (r.ok) await libs.put(url, r.clone());
+    return r;
+  };
+  // allSettled: a slow font must not stop the app from being saved.
+  await Promise.allSettled([...PINNED.map(save), save(FONTS).then(async (r) => {
+    const urls = [...(await r.text()).matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map((m) => m[1]);
+    await Promise.allSettled(urls.map(save));
+  })]);
+})()));
+
+// The page says when it is a good moment to switch, so nobody loses what they are typing.
+self.addEventListener('message', (e) => { if (e.data === 'switch') self.skipWaiting(); });
 
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('trip-') && k !== CACHE) await caches.delete(k);
+  for (const k of await caches.keys()) if (k.startsWith('trip-') && k !== CACHE && k !== LIBS) await caches.delete(k);
   await self.clients.claim();
 })()));
 
 /* ---------- offline ---------- */
-let slowUntil = 0; // after one slow answer, use saved files straight away for a while
-
-async function networkFirst(e) {
-  const { request } = e;
-  const key = request.mode === 'navigate' ? at('./') : request.url;
+async function fromSet(request) {
   const cache = await caches.open(CACHE);
-  const saved = await cache.match(key);
-  // no-cache asks the server whether the file changed, so nobody sits on an old version.
-  const fresh = fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(async (r) => {
-    if (r.ok) await cache.put(key, r.clone()).catch(() => {});
-    return r;
-  });
-  e.waitUntil(fresh.catch(() => {}));
-  if (!saved) return fresh;
-  const wait = Date.now() < slowUntil ? 250 : 4000;
-  let timer;
-  const late = new Promise((done) => { timer = setTimeout(() => { slowUntil = Date.now() + 30000; done(saved); }, wait); });
-  try {
-    const r = await Promise.race([fresh, late]);
-    return r.status >= 500 ? saved : r;
-  } catch { return saved; } finally { clearTimeout(timer); }
+  return (await cache.match(request.mode === 'navigate' ? at('./') : request.url)) || fetch(request);
 }
 
 async function cacheFirst(e) {
-  const cache = await caches.open(CACHE);
+  const cache = await caches.open(LIBS);
   const saved = await cache.match(e.request.url);
   if (saved) return saved;
   const r = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' });
@@ -76,7 +78,7 @@ self.addEventListener('fetch', (e) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.href.startsWith(SCOPE)) {
-    if (!url.href.startsWith(at('dev/'))) e.respondWith(networkFirst(e));
+    if (!url.href.startsWith(at('dev/'))) e.respondWith(fromSet(request));
   } else if (PINNED.includes(url.href) || url.hostname === 'fonts.gstatic.com' || url.hostname === 'fonts.googleapis.com') {
     e.respondWith(cacheFirst(e)); // these addresses never change content
   }

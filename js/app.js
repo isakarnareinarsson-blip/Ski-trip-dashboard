@@ -90,6 +90,20 @@ async function start() {
   } else { frame(); core.refresh().catch(() => {}); }
   core.goLive();
 }
-if ('serviceWorker' in navigator && !core.MOCK) navigator.serviceWorker.register('./sw.js').catch(() => {});
+/* ---------- updates: a new version is fetched in the background and swapped in as one set ---------- */
+const local = ['localhost', '127.0.0.1'].includes(location.hostname); // while developing, always use the files on disk
+if ('serviceWorker' in navigator && (!local || location.search.includes('sw'))) {
+  const sw = navigator.serviceWorker;
+  let had = !!sw.controller;
+  sw.register('./sw.js').then((reg) => {
+    const busy = () => document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+    const swap = () => { if (reg.waiting && (document.hidden || !busy())) reg.waiting.postMessage('switch'); };
+    reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', swap));
+    document.addEventListener('visibilitychange', () => { swap(); if (!document.hidden) reg.update().catch(() => {}); });
+    setInterval(swap, 30000);
+    swap();
+  }).catch(() => {});
+  sw.addEventListener('controllerchange', () => { if (had) location.reload(); had = true; });
+}
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.go) location.hash = e.data.go; });
 start();
