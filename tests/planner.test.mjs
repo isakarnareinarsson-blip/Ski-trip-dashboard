@@ -224,7 +224,7 @@ for (const id of ALL) {
     const shift = (h) => new Date(+base.leaveAt + h * 3600000);
     assert.ok(run(id, { cars: two(), at: shift(-1) }).spareMin >= 60);
     let tight = 0;
-    for (let m = 5; m <= 60; m += 5) {
+    for (let m = 5; m <= 60 + (route.ferry.extraMin ?? 0); m += 5) {
       const r = run(id, { cars: two(), at: shift(m / 60) });
       assert.equal(r.spareMin >= 0 && r.spareMin < 15, /to spare/.test(r.warnings.join(' ')));
       if (r.spareMin >= 0 && r.spareMin < 15) tight++;
