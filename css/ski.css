@@ -1,0 +1,22 @@
+/* Ski board (Mountain screen). The entry form opens in a sheet, so those classes are not nested. */
+.ski .ski-add { min-height: 44px; padding: 8px 14px; }
+.ski .ski-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ski .ski-list > li { align-items: flex-start; padding: 12px 14px; }
+.ski .ski-list > li.mine { background: var(--ice); }
+.ski .ski-list > li:first-child { border-radius: 13px 13px 0 0; } .ski .ski-list > li:last-child { border-radius: 0 0 13px 13px; } .ski .ski-list > li:only-child { border-radius: 13px; }
+.ski .ski-place { flex: none; width: 22px; font-weight: 900; font-size: 20px; line-height: 28px; text-align: center; }
+.ski .ski-row { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.ski .ski-line { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.ski .ski-line b { white-space: nowrap; }
+.ski .ski-faces { display: flex; flex: none; } .ski .ski-faces .avatar + .avatar { margin-left: -4px; box-shadow: 0 0 0 2px var(--paper); }
+.ski .ski-name { flex: 1; min-width: 0; font-weight: 700; line-height: 1.25; } .ski .ski-name .muted { font-weight: 400; }
+.ski .ski-track { height: 8px; } .ski .ski-track i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--blue); }
+.ski .ski-top { display: flex; gap: 10px; } .ski .ski-top .icon { margin-top: 2px; }
+.ski .ski-total { display: grid; gap: 4px; }
+.ski .ski-sum { font-size: 40px; font-weight: 900; line-height: 1.1; letter-spacing: -.02em; }
+.ski .ski-peaks { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 4px; }
+.ski .ski-peak { width: 44px; height: 36px; } .ski .ski-peak .off { fill: var(--line); } .ski .ski-peak .on { fill: var(--blue); }
+.ski-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.ski-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ski-form .input[aria-invalid=true] { border-color: var(--signal); }
+.ski-error { color: var(--signal); font-weight: 600; } .ski-error:empty { display: none; }

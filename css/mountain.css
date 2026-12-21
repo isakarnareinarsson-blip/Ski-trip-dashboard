@@ -1,0 +1,93 @@
+/* Mountain: weather, webcams and lifts. */
+.view-mountain .verdict { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+.view-mountain .verdict > div { display: grid; gap: 4px; }
+.view-mountain .mark { width: 36px; height: 36px; margin-top: 4px; border: 4px solid var(--paper); border-radius: 50%; outline: 2px solid var(--ink); background: var(--ink-2); }
+.view-mountain .mark.green { background: var(--green); } .view-mountain .mark.blue { background: var(--blue); }
+.view-mountain .mark.red { background: var(--signal); } .view-mountain .mark.black { background: var(--black); }
+
+.view-mountain .hill { padding: 0; overflow: hidden; }
+.view-mountain .hill-map { position: relative; height: 210px; background: var(--ice); }
+.view-mountain .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.view-mountain .stop { position: absolute; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 14px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper); text-align: left; font-weight: 700; line-height: 1.2; }
+.view-mountain .stop small { display: block; font-size: 14px; font-weight: 400; }
+.view-mountain .stop b { font-size: 24px; font-weight: 900; }
+.view-mountain .stop.top { top: 14px; left: 57%; translate: -50% 0; }
+.view-mountain .stop.cabin { bottom: 14px; left: 14px; }
+.view-mountain .stop[aria-pressed=true] { background: var(--ink); color: #fff; }
+.view-mountain .now { display: grid; gap: 16px; padding: 16px; border-top: 1px solid var(--line); }
+.view-mountain .now-top { display: flex; align-items: center; gap: 18px; }
+.view-mountain .big { font-size: 72px; font-weight: 900; line-height: 1; letter-spacing: -.04em; }
+.view-mountain .feels { font-size: 19px; }
+.view-mountain .sky { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.view-mountain .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; margin: 0; }
+.view-mountain dt { font-size: 14px; color: var(--ink-2); }
+.view-mountain dd { margin: 0; } .view-mountain dd b { font-size: 22px; font-weight: 900; }
+.view-mountain dd span { display: block; font-size: 14px; color: var(--ink-2); }
+.view-mountain .age.old { color: var(--signal); font-weight: 600; }
+
+.view-mountain .readout { display: flex; gap: 14px; min-height: 48px; }
+.view-mountain .readout > b { font-size: 22px; font-weight: 900; line-height: 1.2; }
+.view-mountain .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin: 10px 0 4px; }
+.view-mountain .key { width: 16px; height: 3px; border-radius: 2px; background: var(--blue); }
+.view-mountain .key:not(:first-child) { margin-left: 8px; }
+.view-mountain .key.feels { background: var(--ink-2); } .view-mountain .key.snow { width: 10px; height: 12px; background: color-mix(in srgb, var(--blue) 65%, var(--paper)); }
+.view-mountain .chart { min-width: 0; min-height: 244px; }
+.view-mountain .chart svg { display: block; max-width: 100%; touch-action: pan-y; cursor: crosshair; }
+.view-mountain .chart text { fill: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.view-mountain .chart .strong { fill: var(--ink); font-weight: 700; }
+.view-mountain .grid { stroke: var(--line); } .view-mountain .cross { stroke: var(--ink-2); }
+.view-mountain .line { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.view-mountain .line.feels { stroke: var(--ink-2); stroke-width: 2; }
+.view-mountain .dot { fill: var(--blue); stroke: var(--paper); stroke-width: 2; } .view-mountain .dot.feels { fill: var(--ink-2); }
+.view-mountain .snow { fill: color-mix(in srgb, var(--blue) 65%, var(--paper)); }
+.view-mountain .more summary { min-height: 44px; display: flex; align-items: center; color: var(--blue); font-weight: 700; cursor: pointer; }
+.view-mountain table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.view-mountain :is(th, td) { padding: 7px 0; text-align: right; border-bottom: 1px solid var(--line); }
+.view-mountain th:first-child { text-align: left; }
+
+.view-mountain .days-head, .view-mountain .days summary { display: grid; grid-template-columns: 56px 24px 36px minmax(30px, 1fr) 36px 36px 34px; gap: 6px; align-items: center; padding: 0 12px; }
+.view-mountain .days-head { padding-bottom: 6px; line-height: 1.2; align-items: end; }
+.view-mountain .days-head span:first-child { grid-column: 3 / 6; text-align: center; }
+.view-mountain .end { text-align: right; }
+.view-mountain .days { overflow: hidden; }
+.view-mountain .days > li { display: block; min-height: 0; padding: 0; }
+.view-mountain .days > li.trip { background: var(--ice); }
+.view-mountain .days > li.trip + li { border-top-color: var(--line); }
+.view-mountain .days > .divider { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 14px; }
+.view-mountain .days > .divider b { font-size: 17px; }
+.view-mountain .days summary { min-height: 48px; list-style: none; cursor: pointer; }
+.view-mountain .days summary::-webkit-details-marker { display: none; }
+.view-mountain .days summary:focus-visible { outline-offset: -3px; }
+.view-mountain .days details p { padding: 0 12px 12px; }
+.view-mountain .days .much { font-weight: 900; }
+.view-mountain .range { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.view-mountain .range i { position: absolute; top: 0; bottom: 0; min-width: 8px; border-radius: 4px; background: var(--blue); }
+.view-mountain .unsure .range i { background: var(--paper); border: 2px solid var(--blue); }
+.view-mountain .unsure summary { color: var(--ink-2); }
+
+.view-mountain .light { display: grid; gap: 12px; }
+.view-mountain .sun-times { display: flex; justify-content: space-between; }
+.view-mountain .sun-times b { font-size: 22px; font-weight: 900; }
+.view-mountain .daybar { position: relative; height: 20px; border-radius: 6px; background: var(--ink); }
+.view-mountain .daybar i { position: absolute; top: 0; bottom: 0; background: #FFD55C; }
+.view-mountain .daybar span { position: absolute; top: -5px; bottom: -5px; width: 6px; margin-left: -3px; border: 1px solid var(--paper); border-radius: 3px; background: var(--signal); }
+
+.view-mountain .cams { display: flex; gap: 12px; margin: 0; padding: 0; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.view-mountain .cams > li { flex: 0 0 min(90%, 440px); scroll-snap-align: start; }
+.view-mountain .cam-pic { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; border-radius: var(--r); background: var(--ice); overflow: hidden; }
+.view-mountain .cam-pic:focus-visible { outline-offset: -3px; }
+.view-mountain .cam-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.view-mountain .cam-msg { padding: 16px; color: var(--ink-2); font-weight: 600; }
+.view-mountain .cam-name { display: grid; padding: 8px 2px; }
+.mountain-photo { width: 100%; border-radius: 12px; background: var(--ice); }
+.sheet:has(.mountain-photo) { max-width: 1000px; }
+
+.view-mountain .links > li { padding: 0; }
+.view-mountain .links a { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; color: var(--ink); text-decoration: none; }
+.view-mountain .links .grow span { display: block; }
+@media (min-width: 700px) {
+  .view-mountain .facts { grid-template-columns: repeat(4, 1fr); }
+  .view-mountain .days-head, .view-mountain .days summary { grid-template-columns: 90px 28px 40px 1fr 40px 70px 70px; gap: 12px; }
+}
+
+.view-mountain .hill-map .far { fill: var(--line); } .view-mountain .hill-map .near { fill: var(--paper); }

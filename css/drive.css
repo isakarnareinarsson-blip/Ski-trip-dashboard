@@ -1,0 +1,78 @@
+/* Drive: the leaving time first, then the route as a line of numbered stops.
+   Base rules are the plain 'live' look. The 'piste' look adds boxes at the bottom. */
+.view-drive { gap: 32px; }
+.drive-title { margin-bottom: 4px; }
+.drive-cars { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 0; border: 0; background: transparent; text-align: left; line-height: 1.3; }
+.drive-lead { font-size: 18px; font-weight: 700; line-height: 1.3; }
+.drive-big { margin: 4px 0; font-family: var(--font-display); font-size: clamp(88px, 27vw, 112px); font-weight: var(--heavy); line-height: .95; letter-spacing: -.055em; }
+.drive-sign ul { margin: 12px 0 0; padding: 0; list-style: none; }
+.drive-sign li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-weight: 600; line-height: 1.25; }
+.drive-sign li .num { font-size: 21px; font-weight: var(--heavy); }
+.drive-verdict { display: flex; align-items: flex-start; gap: 8px; font-weight: 700; color: var(--green); }
+.drive-verdict .icon { margin-top: 2px; }
+.drive-verdict.tight { color: var(--amber); } .drive-verdict.late, .drive-no { color: color-mix(in srgb, var(--signal) 80%, var(--black)); }
+.drive-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.drive-acts > .btn { flex: 1 1 auto; padding-inline: 12px; white-space: nowrap; }
+.drive-gap { margin-top: 10px; }
+
+.drive-line { margin: 0; padding: 0; list-style: none; }
+.drive-node, .drive-leg { position: relative; padding-left: 50px; }
+.drive-node::before, .drive-leg::before { content: ''; position: absolute; left: 16px; top: 0; bottom: 0; width: 5px; background: var(--blue); }
+.drive-node:first-child::before { top: 18px; } .drive-node:last-child::before { bottom: auto; height: 18px; }
+.drive-node.ferry::before { background: repeating-linear-gradient(var(--ink) 0 7px, transparent 7px 14px); }
+.drive-leg { padding-block: 12px; color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.drive-dot { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 37px; height: 37px; border: 3px solid var(--snow); border-radius: 50%; background: var(--ink); color: var(--paper); }
+.drive-node.charge .drive-dot { background: var(--green); font-size: 18px; font-weight: var(--heavy); }
+.drive-body { display: grid; gap: 8px; padding: 4px 0 6px; }
+.drive-node.charge .drive-body { padding: 4px 0 14px; }
+.drive-when { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 22px; font-weight: var(--heavy); line-height: 1.2; }
+.drive-when b { font-size: 16px; font-weight: 700; color: var(--green); }
+.drive-body h3 { overflow-wrap: anywhere; }
+.drive-ferry { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 0; } .drive-ferry dt { color: var(--ink-2); } .drive-ferry dd { margin: 0; font-weight: 700; }
+.drive-block { background: color-mix(in srgb, var(--signal) 12%, var(--paper)); color: color-mix(in srgb, var(--signal) 65%, var(--black)); }
+
+.drive-soc { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+.drive-soc .num { min-width: 92px; text-align: right; } .drive-car { min-width: 42px; }
+.drive-bar { flex: 1; min-width: 40px; height: 12px; border-radius: 4px; background: var(--ice); overflow: hidden; }
+.drive-bar i { position: relative; display: block; width: var(--b); height: 100%; background: var(--green); }
+.drive-bar i::before { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--a) / var(--b) * 100%); background: var(--ink); }
+
+.drive-batt { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 700; }
+.drive-step { width: 52px; height: 52px; border: 0; border-radius: 12px; background: var(--ice); font-size: 26px; font-weight: 700; line-height: 1; }
+.drive-numbox { display: flex; align-items: center; min-height: 52px; padding: 0 10px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); }
+.drive-num { width: 44px; height: 48px; padding: 0; border: 0; background: transparent; text-align: right; font-size: 20px; font-weight: var(--heavy); }
+.drive-numbox:focus-within { outline: 3px solid var(--blue); outline-offset: 1px; } .drive-num:focus-visible { outline: 0; }
+.drive-opts { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; } .drive-opts > li { display: grid; gap: 10px; }
+
+.drive-cols, .drive-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-content: start; }
+.drive-mapbox { display: grid; gap: 8px; }
+.drive-map { height: 400px; border: 1px solid var(--line); }
+.drive-pin { display: grid; place-items: center; border: 3px solid var(--paper); border-radius: 50%; background: var(--green); color: var(--paper); font-size: 16px; font-weight: var(--heavy); }
+.drive-pop { display: grid; gap: 6px; font-size: 15px; line-height: 1.35; } .drive-pop p { margin: 0; } .leaflet-container a.btn { color: var(--paper); }
+.drive-temp { font-size: 20px; }
+@media (min-width: 900px) {
+  .drive-cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .drive-sign { display: grid; grid-template-columns: 1fr 1.3fr; gap: 32px; align-items: center; }
+  .drive-sign ul { margin: 0; } .drive-sign li:first-child { border-top: 0; }
+}
+.drive-note { padding-top: 8px; border-top: 1px solid var(--line); color: var(--amber); }
+.drive-clever { display: inline-flex; align-items: center; gap: 4px; justify-self: start; font-size: 14px; font-weight: 700; color: var(--green); }
+.drive-switch { display: flex; align-items: center; gap: 12px; }
+.drive-more summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--blue); cursor: pointer; } .drive-more .drive-opts { margin-top: 8px; }
+.drive-sea { stroke: var(--ink); } .drive-edge { stroke: var(--paper); } .drive-road { stroke: var(--blue); }
+.drive-spot { stroke: var(--green); fill: var(--paper); } .drive-spot.clever { fill: var(--green); } .drive-spot.bad { stroke: var(--signal); fill: var(--paper); }
+.drive-key { display: flex; flex-wrap: wrap; gap: 4px 16px; } .drive-key span { display: inline-flex; align-items: center; gap: 6px; }
+.drive-key i { width: 13px; height: 13px; border: 2.5px solid var(--green); border-radius: 50%; background: var(--paper); } .drive-key i.clever { background: var(--green); } .drive-key i.bad { border-color: var(--signal); }
+
+/* live: ruled lists, no boxes */
+[data-look=live] .drive-opts > li, [data-look=live] .drive-sheet .card { padding: 14px 0; border-width: 1px 0 0; border-radius: 0; background: transparent; }
+
+/* piste: a blue panel and white cards */
+[data-look=piste] .drive-sign { padding: 16px; border-radius: var(--r); background: var(--blue); color: var(--paper); }
+[data-look=piste] .drive-big { font-size: 76px; letter-spacing: -.03em; line-height: 1; }
+[data-look=piste] .drive-sign li { border-color: color-mix(in srgb, var(--paper) 40%, transparent); font-weight: 700; }
+[data-look=piste] .drive-node.charge .drive-body { padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+[data-look=piste] .drive-node.charge .drive-dot { top: 8px; }
+[data-look=piste] .drive-node.next .drive-body { border: 2px solid var(--green); }
+[data-look=piste] .drive-new { border: 2px solid var(--green); }
+.drive-map .leaflet-control-attribution { font-size: 12px; }

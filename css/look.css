@@ -1,0 +1,33 @@
+/* Two looks: the live webcam (standard) and the drawn piste map. */
+:root, [data-look=live] {
+  --snow: #FFFFFF; --paper: #FFFFFF; --ice: #EFF1F2; --line: #D5DADD;
+  --ink: #0C1116; --ink-2: #515C66; --blue: #0B57B8; --primary: #0C1116; --on-primary: #FFFFFF; --signal: #C32D16;
+  --r: 10px; --font: "Instrument Sans", system-ui, sans-serif; --font-display: "Instrument Sans", system-ui, sans-serif; --heavy: 600;
+}
+[data-look=piste] {
+  --snow: #F4F8FC; --paper: #FFFFFF; --ice: #E6EFF9; --line: #D3DFEE;
+  --ink: #0B1F4B; --ink-2: #4B5D85; --blue: #1463D8; --primary: #1463D8; --on-primary: #FFFFFF; --signal: #D32F15;
+  --r: 14px; --font: Overpass, system-ui, sans-serif; --font-display: Overpass, system-ui, sans-serif; --heavy: 900;
+}
+.look-hero { position: relative; overflow: hidden; margin: calc(-20px - var(--safe-t)) -16px 0; background: #10161C; color: #fff; }
+.look-hero p { margin: 0; }
+.look-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.look-credit { position: absolute; z-index: 1; top: calc(14px + var(--safe-t)); left: 16px; right: 16px; font-size: 14px; text-shadow: 0 1px 3px #000; }
+[data-look=live] .look-hero { height: clamp(340px, 54vh, 520px); }
+[data-look=live] .look-hero::after { content: ''; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / .62)); }
+[data-look=live] .look-words { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 18px; }
+.look-label, .look-sub { font-size: 18px; font-weight: 500; line-height: 1.35; }
+.look-big { font-size: 120px; font-weight: 500; line-height: .98; letter-spacing: -.06em; }
+.look-hero[data-size=long] .look-big { font-size: 96px; }
+[data-look=live] .look-words { text-shadow: 0 1px 6px rgb(0 0 0 / .6); }
+
+[data-look=piste] .look-hero { display: none; }
+
+/* live: plain ruled lists instead of boxes */
+[data-look=live] .rows { border-width: 1px 0; border-radius: 0; }
+[data-look=live] .rows > li { padding-inline: 0; }
+[data-look=live] .chip, [data-look=live] .input { border-color: #A9B2B9; }
+@media (min-width: 900px) {
+  .look-hero { margin-inline: 0; border-radius: 0 0 var(--r) var(--r); }
+  [data-look=live] .look-hero { height: 480px; }
+}

@@ -1,0 +1,29 @@
+/* Games */
+.view-games .g-head { display: grid; gap: 8px; }
+.view-games .g-back { display: flex; gap: 20px; margin-left: -4px; }
+.view-games .g-back a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font-weight: 600; text-decoration: none; }
+.view-games .g-cover { display: block; width: 100%; aspect-ratio: 32 / 15; }
+
+.view-games .g-options li { padding: 12px; align-items: flex-start; transition: background .12s; }
+.view-games .g-options .g-cover { flex: none; width: 84px; aspect-ratio: 4 / 3; border-radius: 8px; }
+.view-games .g-options li:first-child { border-radius: 13px 13px 0 0; }
+.view-games .g-options li:last-child { border-radius: 0 0 13px 13px; }
+.view-games .g-options li.on { background: var(--ice); }
+.view-games .g-options li.on .muted { color: var(--ink); }
+.view-games .g-result:empty { display: none; }
+.view-games .g-result { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.view-games .g-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.view-games .g-card { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.view-games .g-body { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.view-games .g-body h3 { font-size: 20px; font-weight: 900; line-height: 1.15; }
+.view-games .g-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.view-games .g-facts li { padding: 3px 10px; border-radius: 8px; background: var(--ice); font-size: 14px; font-weight: 600; }
+.view-games .g-board { flex: 1; padding-top: 12px; border-top: 1px solid var(--line); }
+.view-games .g-board-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.view-games .g-board h4 { margin: 0; font-size: 15px; font-weight: 700; }
+.view-games .g-scores { list-style: none; margin: 0; padding: 0; }
+.view-games .g-scores li { display: flex; gap: 10px; padding: 4px 0; }
+.view-games .g-rank { width: 16px; color: var(--ink-2); }
+.view-games .g-retry { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--blue); font-weight: 700; }
+@media (min-width: 900px) { .view-games .g-grid { grid-template-columns: 1fr 1fr; gap: 20px; } .view-games .g-picker .btn.wide { width: auto; justify-self: start; } .view-games .g-result { justify-content: flex-start; } }
