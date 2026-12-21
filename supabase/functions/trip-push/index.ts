@@ -33,7 +33,7 @@ async function send(subs: Sub[], message: unknown) {
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message), {
         TTL: 3600, urgency: 'high', timeout: 8000,
-        vapidDetails: { subject: 'https://isakarnareinarsson-blip.github.io', publicKey: c.public, privateKey: c.private },
+        vapidDetails: { subject: 'https://example.com', publicKey: c.public, privateKey: c.private },
       });
       reached.add(s.person);
     } catch (e) {
