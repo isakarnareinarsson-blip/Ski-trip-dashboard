@@ -416,19 +416,22 @@ export function plan(routeId, options = {}) {
   return stepDown(routeId, options);
 }
 
-// The group's own charging stop before the ferry, or null when it is blocked or would not work.
+// The group's own stops: first the whole set, then only the one before the ferry with free choice after it.
+// Null when a stop is blocked or the plan would not work.
 function chosenStop(routeId, options, at) {
-  const route = ROUTES[routeId], id = route.firstStop, blocked = [...(options.blocked || [])];
-  if (!id || blocked.includes(id)) return null;
-  const others = route.stations.filter((s) => s.id !== id && !afterFerry(route, s)).map((s) => s.id);
-  const only = { ...options, at, blocked: [...blocked, ...others] };
-  const works = (x) => x.ok && x.spareMin >= 0 && x.stops[0]?.station.id === id;
+  const route = ROUTES[routeId], set = route.groupStops, blocked = [...(options.blocked || [])];
+  if (!set || blocked.includes(set[0])) return null;
+  const without = (keep) => [...blocked, ...route.stations.filter((s) => !keep(s)).map((s) => s.id)];
+  const works = (p) => p.ok && p.spareMin >= 0 && p.stops[0]?.station.id === set[0];
+  // The other chargers were only set aside for the search, so "no other charger in reach" may be wrong here.
+  const tidy = (p) => ({ ...p, warnings: p.warnings.filter((w) => !w.startsWith('There is no other charger')) });
+  const all = planWith(routeId, { ...options, at, blocked: without((s) => set.includes(s.id)), minArrive: 15 });
+  if (works(all)) return tidy(all);
+  const only = { ...options, at, blocked: without((s) => s.id === set[0] || afterFerry(route, s)) };
   let p = stepDown(routeId, only);
   // With a long range the search skips the stop. Ask for more battery at the ferry so it is used.
   if (!works(p)) p = planWith(routeId, { ...only, minArrive: 20, minFirst: 35 });
-  if (!works(p)) return null;
-  // The other chargers were only set aside for the search, so "no other charger in reach" may be wrong here.
-  return { ...p, warnings: p.warnings.filter((w) => !(w.startsWith('There is no other charger') && w.includes(p.stops[0].station.name))) };
+  return works(p) ? tidy(p) : null;
 }
 
 function stepDown(routeId, options) {

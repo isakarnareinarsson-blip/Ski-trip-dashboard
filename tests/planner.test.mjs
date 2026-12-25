@@ -470,6 +470,9 @@ test('the 04:15 start: one stop at Clever Nørresundby, and another plan when th
     assert.ok(p.ok && p.spareMin >= 0, `spare ${p.spareMin}`);
     const before = p.stops.filter((s) => s.station.km < ROUTES.out.ferry.km).map((s) => s.station.id);
     assert.deepEqual(before, ['out-clever-norresundby']);
+    assert.deepEqual(p.stops.map((s) => s.station.id), ROUTES.out.groupStops, 'three stops in all');
+    assert.ok(p.spareMin >= 10, `only ${p.spareMin} minutes at the ferry`);
+    assert.ok(p.stops.every((s) => Object.values(s.cars).every((c) => c.from >= 15)));
     const far = plan('out', { cars: [{ id: 'xc40', range: 253, soc: 100 }, { id: 'id4', range: 253, soc: 100 }] });
     assert.equal(far.stops[0].station.id, 'out-clever-norresundby', 'a longer range keeps the chosen stop');
     // Any charger can be out of order and the group must still make the ferry.
