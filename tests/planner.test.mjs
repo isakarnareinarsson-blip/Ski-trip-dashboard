@@ -462,19 +462,25 @@ test('steps down from 20% with a warning when a car is already low', () => {
   assert.match(p.warnings[0], /only 1\d% left/);
 });
 
-test('the 05:00 start: no stop that costs the ferry, and an earlier start when 05:00 cannot work', () => {
+test('the 04:15 start: one stop at Clever Nørresundby, and another plan when that stop is out', () => {
   ROUTES.out.startAt = START;
   try {
     const p = plan('out', { cars: two() });
     assert.equal(+p.leaveAt, +new Date(START));
     assert.ok(p.ok && p.spareMin >= 0, `spare ${p.spareMin}`);
-    assert.ok(p.stops.every((s) => s.station.km > ROUTES.out.ferry.km), 'no charging before the ferry');
-    check('out', { cars: two(), at: START }, p);
-    const low = plan('out', { cars: two(70, 70) });
+    const before = p.stops.filter((s) => s.station.km < ROUTES.out.ferry.km).map((s) => s.station.id);
+    assert.deepEqual(before, ['out-clever-norresundby']);
+    const far = plan('out', { cars: [{ id: 'xc40', range: 253, soc: 100 }, { id: 'id4', range: 253, soc: 100 }] });
+    assert.equal(far.stops[0].station.id, 'out-clever-norresundby', 'a longer range keeps the chosen stop');
+    // Any charger can be out of order and the group must still make the ferry.
+    for (const s of p.stops) {
+      const q = plan('out', { cars: two(), blocked: [s.station.id] });
+      assert.ok(q.ok && q.spareMin >= 0, s.station.name);
+      assert.ok(q.stops.every((x) => x.station.id !== s.station.id));
+    }
+    const low = plan('out', { cars: two(20, 20) });
     assert.ok(low.ok && low.leaveAt < new Date(START) && low.spareMin >= 0);
-    assert.match(low.warnings[0], /05:00 is too late/);
-    // Blocking a charger in Norway must still leave a plan that makes the ferry.
-    for (const s of p.stops) assert.ok(plan('out', { cars: two(), blocked: [s.station.id] }).spareMin >= 0, s.station.name);
+    assert.match(low.warnings[0], /04:15 is too late/);
   } finally { delete ROUTES.out.startAt; }
 });
 

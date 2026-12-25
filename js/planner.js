@@ -404,6 +404,8 @@ export function plan(routeId, options = {}) {
   if (options.minArrive != null) return planWith(routeId, options);
   const start = ROUTES[routeId]?.startAt;
   if (start && options.at == null && !options.fromKm) {
+    const chosen = chosenStop(routeId, options, start);
+    if (chosen) return chosen;
     const p = stepDown(routeId, { ...options, at: start });
     if (p.ok && p.spareMin >= 0) return p;
     const early = stepDown(routeId, options);
@@ -412,6 +414,21 @@ export function plan(routeId, options = {}) {
     return { ...early, warnings: [`Leaving at ${time} is too late with these batteries and chargers, so this plan leaves earlier.`, ...early.warnings] };
   }
   return stepDown(routeId, options);
+}
+
+// The group's own charging stop before the ferry, or null when it is blocked or would not work.
+function chosenStop(routeId, options, at) {
+  const route = ROUTES[routeId], id = route.firstStop, blocked = [...(options.blocked || [])];
+  if (!id || blocked.includes(id)) return null;
+  const others = route.stations.filter((s) => s.id !== id && !afterFerry(route, s)).map((s) => s.id);
+  const only = { ...options, at, blocked: [...blocked, ...others] };
+  const works = (x) => x.ok && x.spareMin >= 0 && x.stops[0]?.station.id === id;
+  let p = stepDown(routeId, only);
+  // With a long range the search skips the stop. Ask for more battery at the ferry so it is used.
+  if (!works(p)) p = planWith(routeId, { ...only, minArrive: 20, minFirst: 35 });
+  if (!works(p)) return null;
+  // The other chargers were only set aside for the search, so "no other charger in reach" may be wrong here.
+  return { ...p, warnings: p.warnings.filter((w) => !(w.startsWith('There is no other charger') && w.includes(p.stops[0].station.name))) };
 }
 
 function stepDown(routeId, options) {
