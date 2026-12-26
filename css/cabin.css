@@ -66,6 +66,11 @@
 .view-cabin .rows > li > .btn { margin-right: 6px; }
 .view-cabin .cabin-waiting { opacity: .65; }
 
+/* The handle must not scroll the page or select text while it is dragged. */
+.view-cabin .cabin-grip { flex: none; margin: 0 -8px 0 -10px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.view-cabin .cabin-grip svg { stroke-width: 3.5; pointer-events: none; }
+.view-cabin .rows > li.cabin-moving { background: var(--ice); } .view-cabin .cabin-moving .cabin-grip { cursor: grabbing; }
+
 /* Packing */
 .view-cabin .cabin-progress { display: grid; gap: 6px; font-size: 18px; }
 .view-cabin progress { appearance: none; width: 100%; height: 12px; border: 0; border-radius: 6px; background: var(--ice); overflow: hidden; }

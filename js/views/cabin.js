@@ -205,7 +205,10 @@ function editDuty(day) {
 /** Shows changes at once and takes them back if saving fails. */
 function shared(name, draw) {
   const ticks = new Map(), queue = new Map(), leaving = new Map(), gone = new Set();
-  let adding = [];
+  let adding = [], order = null, orderQueue = Promise.resolve();
+  // Ids missing from the new order (just added, or bought) keep their place at the end.
+  const place = (x) => { const i = order.ids.indexOf(x.id); return i < 0 ? Infinity : i; };
+  const sorted = (rows) => !order ? rows : rows.map((x) => [place(x), x]).sort((a, b) => a[0] === b[0] ? 0 : a[0] - b[0]).map((r) => r[1]);
   const send = (id) => {
     const l = leaving.get(id); if (!l) return;
     clearTimeout(l); leaving.delete(id); gone.add(id); draw();
@@ -213,7 +216,7 @@ function shared(name, draw) {
   };
   return {
     rows: () => [
-      ...(core.state[name] || []).filter((x) => !gone.has(x.id)).map((x) => ({ ...x, done: ticks.get(x.id)?.done ?? x.done, leaving: leaving.has(x.id) })),
+      ...sorted((core.state[name] || []).filter((x) => !gone.has(x.id))).map((x) => ({ ...x, done: ticks.get(x.id)?.done ?? x.done, leaving: leaving.has(x.id) })),
       ...adding.map((a) => ({ ...a.item, id: a.key, waiting: true })),
     ],
     tick(id, done) {
@@ -225,6 +228,15 @@ function shared(name, draw) {
         draw();
       }));
     },
+    reorder(ids) {
+      const o = { ids, saved: false }; order = o; draw();
+      orderQueue = orderQueue.then(async () => {
+        if (order !== o) return;               // moved again before this one was sent
+        try { await core.act(name + '.order', { ids }); o.saved = true; if (core.online && order === o) order = null; }
+        catch (e) { if (order === o) order = null; core.oops(e); }
+        draw();
+      });
+    },
     async add(item) {
       const a = { key: 'new' + Math.random(), item, saved: false }; adding.push(a); draw();
       try { await core.act(name + '.add', name === 'bring' ? { item: item.item, person: item.person } : { item: item.item }); a.saved = true; if (core.online) adding = adding.filter((x) => x !== a); return true; }
@@ -234,8 +246,46 @@ function shared(name, draw) {
     remove(id) { leaving.set(id, setTimeout(() => send(id), UNDO_MS)); draw(); },
     undo(id) { clearTimeout(leaving.get(id)); leaving.delete(id); draw(); },
     flush() { [...leaving.keys()].forEach(send); },
-    settle() { if (!core.online) return; for (const [id, t] of ticks) if (t.saved) ticks.delete(id); adding = adding.filter((a) => !a.saved); },
+    settle() { if (!core.online) return; for (const [id, t] of ticks) if (t.saved) ticks.delete(id); if (order?.saved) order = null; adding = adding.filter((a) => !a.saved); },
   };
+}
+/** The handle that moves an item up or down: drag it, or use the arrow keys. */
+let dragging = false;
+function handle(x, list) {
+  const movable = (li) => li?.dataset.move ? li : null;
+  const ids = (ul) => [...ul.children].filter(movable).map((li) => Number(li.dataset.move));
+  const btn = el('button', { class: 'icon-btn cabin-grip', 'aria-label': 'Move ' + x.item + '. Drag, or use the up and down arrow keys', 'data-f': 'move-' + x.id }, icon('grip'));
+  btn.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!step) return;
+    e.preventDefault();
+    const all = ids(btn.closest('ul')), i = all.indexOf(x.id), j = i + step;
+    if (j < 0 || j >= all.length) return;
+    [all[i], all[j]] = [all[j], all[i]]; list.reorder(all);
+  });
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button || dragging) return;
+    const li = btn.closest('li'), ul = li.parentElement, before = ids(ul).join();
+    dragging = true; li.classList.add('cabin-moving'); btn.setPointerCapture(e.pointerId);
+    // The neighbours move, never the held row: taking it out of the page would end the touch.
+    const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (ev.clientY < 90) scrollBy(0, -12); else if (ev.clientY > innerHeight - 130) scrollBy(0, 12);
+      for (let up; (up = movable(li.previousElementSibling)) && ev.clientY < up.getBoundingClientRect().top + up.offsetHeight / 2;) li.after(up);
+      for (let down; (down = movable(li.nextElementSibling)) && ev.clientY > down.getBoundingClientRect().top + down.offsetHeight / 2;) li.before(down);
+    };
+    const end = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      btn.removeEventListener('pointermove', move);
+      for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.removeEventListener(t, end);
+      dragging = false; li.classList.remove('cabin-moving');
+      const after = ids(ul);
+      box.outof.sig = null;                    // the rows were moved by hand, so draw them again
+      if (ev.type === 'pointerup' && after.join() !== before) list.reorder(after); else drawOutof();
+    };
+    btn.addEventListener('pointermove', move);
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(t, end);
+  });
+  return btn;
 }
 function row(x, list, extra) {
   if (x.leaving) return el('li', {}, el('span', { class: 'grow muted' }, 'Deleted ' + x.item), el('button', { class: 'btn quiet', 'data-f': 'del-' + x.id, onclick: () => list.undo(x.id) }, 'Undo'));
@@ -255,9 +305,14 @@ function drawBring() {
     : el('p', { class: 'empty' }, mineOnly ? 'Nothing on your name yet.' : 'Nothing here yet. Add board games, a speaker or spices.'));
 }
 function drawOutof() {
+  if (dragging) return;                        // never redraw under someone's finger
   const rows = live.outof.rows(), left = rows.filter((x) => !x.done && !x.leaving).length;
   box.outofLeft.textContent = rows.length ? (left ? left + ' to buy' : 'All bought') : '';
-  paint(box.outof, rows, () => rows.length ? el('ul', { class: 'rows' }, rows.map((x) => row(x, live.outof, x.added_by ? 'Added by ' + (x.added_by === me() ? 'you' : x.added_by) : null)))
+  paint(box.outof, rows, () => rows.length ? el('ul', { class: 'rows' }, rows.map((x) => {
+    const li = row(x, live.outof, x.added_by ? 'Added by ' + (x.added_by === me() ? 'you' : x.added_by) : null);
+    if (left > 1 && !x.done && !x.leaving && !x.waiting) { li.dataset.move = x.id; li.prepend(handle(x, live.outof)); }
+    return li;
+  }))
     : el('p', { class: 'empty' }, 'Nothing is missing. Add things here when they run out.'));
 }
 /** One-line add form. Typed text comes back if saving fails. */
@@ -367,7 +422,7 @@ export default {
       }, el('div', { class: 'cabin-who' }, el('label', { for: 'cabin-who' }, 'Who brings it?'), who)),
       box.filter, box.bring);
     const outof = el('section', { class: 'block' }, el('div', { class: 'block-head' }, el('h2', {}, 'We\'ve run out of'), box.outofLeft),
-      el('p', { class: 'muted' }, 'The food shopping is done. This is for topping up.'),
+      el('p', { class: 'muted' }, 'The food shopping is done. This is for topping up. Drag the dots to change the order.'),
       addForm('Thing we ran out of', 'Milk, coffee, nappies', (item) => live.outof.add({ item, added_by: me(), done: false })), box.outof);
     box.nav = el('div', { class: 'seg cabin-nav', role: 'group', 'aria-label': 'Cabin pages' }, SUBS.map(([id, name, ic]) => el('button', { 'data-id': id, onclick: () => location.replace('#cabin/' + id) }, icon(ic, 18), name)));
     box['page-house'] = el('div', { class: 'cabin-page' }, box.codes, box.roster, box.details);
